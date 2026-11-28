@@ -15,7 +15,7 @@ Mid-term build for *AI with Mihirr Sose* (Mesa School of Business, Term 2).
 | Email out | **Gmail** SMTP (App Password, via Nodemailer) |
 | Email in (guest replies) | **Gmail** IMAP (ImapFlow + mailparser) |
 | Understanding replies | **Google Gemini** (`@google/genai`, JSON schema output), with a rule-based fallback |
-| Scheduler | `/api/tick` every minute (cron-job.org), GitHub Actions backup, plus a tick on every dashboard visit |
+| Scheduler | `/api/tick` every minute (cron-job.org), a daily Vercel cron, plus a tick on every dashboard visit or API status call |
 
 ## Input
 
@@ -80,3 +80,8 @@ npm test                     # unit tests: parsing, validation, seating, report 
 ```
 
 Tables are created automatically on first use.
+
+## Live
+
+- App: https://basil-brass-rsvp.vercel.app
+- Health check: https://basil-brass-rsvp.vercel.app/api/health
