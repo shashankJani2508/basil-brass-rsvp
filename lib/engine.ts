@@ -43,29 +43,42 @@ export async function startRun(parsed: ParseResult, fileName: string, deadline: 
   const ev = parsed.event;
   const eventId = ev.event_id || null;
 
-  if (!dbConfigured()) {
-    return { ok: false, status: 503, eventId, errors: ['Server setup incomplete: the Neon database (DATABASE_URL) is not connected.'], warnings: parsed.warnings, hostNotified: false, runId: null };
-  }
-  await ensureSchema();
-
   if (!parsed.ok) {
-    const s = sql();
-    const [run] = await s`INSERT INTO runs (event_id, event_name, venue_capacity, host_email, reminder_gap_minutes, rsvp_window_minutes, status, errors, warnings, file_name)
-      VALUES (${eventId || '(missing)'}, ${ev.event_name || null}, ${ev.venue_capacity ?? null}, ${ev.host_email || null}, ${ev.reminder_gap_minutes ?? null}, ${ev.rsvp_window_minutes ?? null},
-      'rejected', ${JSON.stringify(parsed.errors)}::jsonb, ${JSON.stringify(parsed.warnings)}::jsonb, ${fileName})
-      RETURNING *`;
+    // A bad file is always reported, even if the database or Gmail is unavailable.
+    let run: Run = { id: null, event_id: eventId || 'NO-EVENT-ID' };
+    try {
+      if (dbConfigured()) {
+        await ensureSchema();
+        [run] = await sql()`INSERT INTO runs (event_id, event_name, venue_capacity, host_email, reminder_gap_minutes, rsvp_window_minutes, status, errors, warnings, file_name)
+          VALUES (${eventId || '(missing)'}, ${ev.event_name || null}, ${ev.venue_capacity ?? null}, ${ev.host_email || null}, ${ev.reminder_gap_minutes ?? null}, ${ev.rsvp_window_minutes ?? null},
+          'rejected', ${JSON.stringify(parsed.errors)}::jsonb, ${JSON.stringify(parsed.warnings)}::jsonb, ${fileName})
+          RETURNING *`;
+      }
+    } catch (e) {
+      console.error('Could not store rejected run:', (e as Error).message);
+    }
     let hostNotified = false;
     if (parsed.hostEmailValid && gmailConfigured()) {
+      const mail = T.invalidFile(eventId || 'NO-EVENT-ID', fileName, parsed.errors);
       try {
-        await deliver(run, null, 'invalid_file', ev.host_email!, T.invalidFile(eventId || 'NO-EVENT-ID', fileName, parsed.errors));
+        if (run.id) {
+          await deliver(run, null, 'invalid_file', ev.host_email!, mail);
+          await sql()`UPDATE runs SET host_notified = true WHERE id = ${run.id}`;
+        } else {
+          await sendMail({ to: ev.host_email!, subject: mail.subject, text: mail.text });
+        }
         hostNotified = true;
-        await s`UPDATE runs SET host_notified = true WHERE id = ${run.id}`;
       } catch (e) {
-        await logError(run.id, null, 'invalid_file', e);
+        if (run.id) await logError(run.id, null, 'invalid_file', e);
       }
     }
     return { ok: false, status: 422, eventId, errors: parsed.errors, warnings: parsed.warnings, hostNotified, runId: run.id };
   }
+
+  if (!dbConfigured()) {
+    return { ok: false, status: 503, eventId, errors: ['Server setup incomplete: the Neon database (DATABASE_URL) is not connected.'], warnings: parsed.warnings, hostNotified: false, runId: null };
+  }
+  await ensureSchema();
 
   if (!gmailConfigured()) {
     return { ok: false, status: 503, eventId, errors: ['Server setup incomplete: Gmail (GMAIL_USER / GMAIL_APP_PASSWORD) is not configured, so no emails can be sent.'], warnings: parsed.warnings, hostNotified: false, runId: null };
