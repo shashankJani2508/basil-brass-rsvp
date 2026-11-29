@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { dbConfigured, ensureSchema } from '@/lib/db';
+import { dbConfigured, ensureSchema, sql } from '@/lib/db';
 import { gmailConfigured, verifyGmail } from '@/lib/gmail';
 import { interpretReply } from '@/lib/interpret';
 
@@ -11,6 +11,14 @@ export async function GET(req: Request) {
   let db: any = dbConfigured() ? 'configured' : 'missing DATABASE_URL';
   if (dbConfigured()) {
     try { await ensureSchema(); db = 'ok'; } catch (e) { db = 'error: ' + (e as Error).message; }
+  }
+  // When the engine last finished a run (scheduler check). The tick lock is released by setting it 1 s in the past.
+  let last_engine_run_seconds_ago: number | null = null;
+  if (db === 'ok') {
+    try {
+      const [l] = await sql()`SELECT EXTRACT(EPOCH FROM (now() - until))::int AS ago FROM locks WHERE name = 'tick'`;
+      if (l) last_engine_run_seconds_ago = Math.max(0, l.ago);
+    } catch {}
   }
   let gmail: any = gmailConfigured() ? 'configured' : 'missing GMAIL_USER / GMAIL_APP_PASSWORD';
   if (deep && gmailConfigured()) {
@@ -31,5 +39,5 @@ export async function GET(req: Request) {
     const r = await interpretReply('Yes! Coming with my wife, she is vegetarian.', { guestName: 'Test', eventName: 'Health check', currentState: 'awaiting', currentPlusOnes: 0, currentDietary: [], lastQuestion: 'Will you attend?' });
     gemini = r.source === 'gemini' ? 'ok: ' + r.intent + ', plus_ones=' + r.plus_ones : 'error: Gemini did not answer, rule-based fallback used';
   }
-  return NextResponse.json({ ok: db === 'ok' && gmailConfigured(), app: 'Basil & Brass RSVP', db, gmail, gemini, time: new Date().toISOString() });
+  return NextResponse.json({ ok: db === 'ok' && gmailConfigured(), app: 'Basil & Brass RSVP', db, gmail, gemini, last_engine_run_seconds_ago, time: new Date().toISOString() });
 }
