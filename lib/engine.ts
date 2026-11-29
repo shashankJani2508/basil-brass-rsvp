@@ -157,7 +157,7 @@ export async function handleReply(run: Run, guest: GuestRow, rawText: string): P
       const [u] = await s`UPDATE guests SET state = 'attending', party_size = ${party}, dietary = ${JSON.stringify(r.dietary)}::jsonb,
           reply_order = COALESCE(reply_order, nextval('reply_order_seq')), last_reply = ${snippet}, last_reply_at = now(), last_summary = ${r.summary}
         WHERE id = ${guest.id} RETURNING *`;
-      if (mayEmail) {
+      if (mayEmail && process.env.SEND_ACKS === "1") { // optional: saves Gmail daily quota
         try { await deliver(run, u, 'ack', u.email, T.acknowledge(ctxOf(run, u), party, dietText(r.dietary)), u.first_message_id); }
         catch (e) { await logError(run.id, u.id, 'ack', e); }
       }
