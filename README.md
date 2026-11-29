@@ -86,6 +86,7 @@ Tables are created automatically on first use.
 
 - App: https://basil-brass-rsvp.vercel.app
 - Health check: https://basil-brass-rsvp.vercel.app/api/health
+- Deployed automatically by Vercel from the `main` branch of this repository
 
 ## Testing
 
