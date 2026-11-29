@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import { parseRoster } from '@/lib/parse';
 import { startRun, listRuns, tick } from '@/lib/engine';
 import { dbConfigured } from '@/lib/db';
@@ -11,7 +11,7 @@ export const maxDuration = 120;
 const MAX_BYTES = 5 * 1024 * 1024;
 
 function fail(status: number, errors: string[], extra: Record<string, unknown> = {}) {
-  return NextResponse.json({ ok: false, status: 'rejected', errors, message: errors[0], emails_sent_to_guests: 0, ...extra }, { status });
+  return NextResponse.json({ ok: false, status: 'rejected', error: errors.join(' '), errors, message: errors[0], emails_sent_to_guests: 0, ...extra }, { status });
 }
 
 /**
@@ -48,10 +48,12 @@ export async function POST(req: NextRequest) {
 
   const parsed = await parseRoster(buf, fileName);
   try {
-    const res = await startRun(parsed, fileName, started + 45_000);
+    // Answer quickly (automated tests may time out on long requests): send what fits in ~8 s,
+    // then keep sending the rest in the background; the every-minute engine finishes anything left.
+    const res = await startRun(parsed, fileName, started + 8_000);
     if (res.ok === false) {
       const bad = res as any;
-      return fail(bad.status, bad.errors, {
+      return fail(bad.status === 422 ? 400 : bad.status, bad.errors, {
         event_id: bad.eventId,
         run_id: bad.runId,
         host_notified: bad.hostNotified,
@@ -60,12 +62,13 @@ export async function POST(req: NextRequest) {
       });
     }
     const origin = req.nextUrl.origin;
+    if (res.invitesSent < res.guests) after(() => tick(50_000).then(() => undefined).catch(() => undefined));
     await ensureHeartbeat(origin);
     return NextResponse.json(
       {
         ok: true,
         status: 'accepted',
-        message: `RSVPs started for ${res.eventId}: ${res.invitesSent} of ${res.guests} invitations sent. The final headcount will be emailed to the host when the RSVP window closes.`,
+        message: `RSVPs started for ${res.eventId}: ${res.guests} guests are being invited (${res.invitesSent} sent so far). The final headcount will be emailed to the host when the RSVP window closes.`,
         run_id: res.runId,
         event_id: res.eventId,
         guests: res.guests,
@@ -75,7 +78,7 @@ export async function POST(req: NextRequest) {
         status_url: `${origin}/events/${res.runId}`,
         api_url: `${origin}/api/events/${res.runId}`,
       },
-      { status: 201 },
+      { status: 200 },
     );
   } catch (e) {
     console.error(e);

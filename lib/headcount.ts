@@ -109,17 +109,15 @@ export function normaliseDiet(s: string): string {
 export function formatFinalReport(eventId: string, eventName: string, capacity: number, a: Allocation): string {
   const guestLines = a.lines.map((l) => `${l.guest_id} | ${l.status} | ${l.seats}`);
   const dietEntries = Object.entries(a.dietary).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]));
-  const counts = (s: FinalStatus) => a.lines.filter((l) => l.status === s).length;
   return [
     ...guestLines,
     '',
-    `Total headcount (including plus-ones): ${a.headcount}`,
+    `Total headcount: ${a.headcount} (including plus-ones)`,
     '',
     'Dietary requirements:',
     ...(dietEntries.length ? dietEntries.map(([k, v]) => `${k}: ${v}`) : ['None reported']),
     '',
     `Event: ${eventId}${eventName ? ' - ' + eventName : ''}`,
-    `Venue capacity: ${capacity} | Seats filled: ${a.headcount}`,
-    `Guests: ${counts('ATTENDING')} attending, ${counts('DECLINED')} declined, ${counts('WAITLISTED')} waitlisted, ${counts('NO_REPLY')} no reply`,
+    `Venue capacity: ${capacity}`,
   ].join('\n');
 }

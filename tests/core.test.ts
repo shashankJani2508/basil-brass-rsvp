@@ -106,7 +106,8 @@ test('brief example output format', () => {
   assert.deepEqual(a.dietary, { vegetarian: 2 });
   const report = formatFinalReport('EV-01', 'Dinner', 2, a);
   assert.match(report, /^G001 \| ATTENDING \| 2\nG002 \| DECLINED \| 0\nG003 \| WAITLISTED \| 0\nG004 \| NO_REPLY \| 0\n/);
-  assert.match(report, /Total headcount \(including plus-ones\): 2/);
+  assert.match(report, /Total headcount: 2 \(including plus-ones\)/);
+  assert.equal(report.split('\n').filter((l) => l.includes(' | ')).length, 4, 'only guest lines contain pipes');
   assert.match(report, /vegetarian: 2/);
 });
 

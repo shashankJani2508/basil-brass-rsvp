@@ -140,9 +140,9 @@ export async function handleReply(run: Run, guest: GuestRow, rawText: string): P
   const windowOpen = new Date(run.closes_at).getTime() > Date.now();
   const mayEmail = prior !== 'declined' && prior !== 'opted_out' && windowOpen;
 
-  if (prior === 'opted_out') {
+  if (prior === 'opted_out' || prior === 'declined') { // final: never emailed again, never re-seated
     await s`UPDATE guests SET last_reply = ${snippet}, last_reply_at = now() WHERE id = ${guest.id}`;
-    return { intent: 'ignored (opted out)', summary: r.summary, source: r.source };
+    return { intent: prior === 'declined' ? 'ignored (already declined)' : 'ignored (opted out)', summary: r.summary, source: r.source };
   }
 
   switch (r.intent) {
@@ -283,7 +283,7 @@ export async function finalizeRun(run: Run): Promise<void> {
     await deliver(run, null, 'final_headcount', run.host_email, T.finalHeadcount(ctxOf(run), report));
   }
   // Optional copy for the caterer: only when the roster gave a caterer_email. The caterer only receives the number.
-  if (run.caterer_email) {
+  if (run.caterer_email && run.caterer_email.toLowerCase() !== String(run.host_email).toLowerCase()) {
     const done: any[] = await s`SELECT 1 FROM emails WHERE run_id = ${run.id} AND direction = 'out' AND kind = 'final_headcount_caterer' LIMIT 1`;
     if (!done.length) await deliver(run, null, 'final_headcount_caterer', run.caterer_email, T.finalHeadcount(ctxOf(run), report));
   }

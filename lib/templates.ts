@@ -95,11 +95,8 @@ If a seat becomes free, the host will contact you directly. We're sorry we can't
 export function finalHeadcount(c: Ctx, report: string) {
   return {
     subject: `${tag(c.eventId)} Final headcount`,
-    text: `Final headcount for ${c.eventName} (RSVPs closed ${ist(new Date())}).
-
-${report}
-
-Statuses: ATTENDING = seat confirmed (number = seats incl. plus-ones), DECLINED = not attending (including guests still unclear after a clarifying email), WAITLISTED = wanted to come but the venue was full, NO_REPLY = never replied.${sign}`,
+    text: `${report}
+RSVPs closed: ${ist(new Date())}${sign}`,
   };
 }
 

@@ -29,7 +29,7 @@ check('events list API responds', r.status === 200 && (await r.json()).ok === tr
 // --- Exceptions: every invalid fixture is rejected with a clear error and nothing sent ---
 for (const f of readdirSync(fx).filter((n) => n.startsWith('invalid_')).sort()) {
   const res = await upload('/api/events', readFileSync(new URL(f, fx)), f);
-  check(`rejects ${f}`, res.status === 422 && res.body?.ok === false && res.body.errors?.length > 0 && res.body.emails_sent_to_guests === 0, `-> ${res.body?.errors?.[0]}`);
+  check(`rejects ${f}`, res.status === 400 && res.body?.ok === false && res.body.errors?.length > 0 && res.body.emails_sent_to_guests === 0, `-> ${res.body?.errors?.[0]}`);
 }
 let res = await fetch(`${BASE}/api/events`, { method: 'POST', body: new FormData() });
 check('no file -> 400', res.status === 400);
@@ -40,12 +40,12 @@ check('JSON instead of a file -> clear 4xx', res.status >= 400 && res.status < 5
 const big = await upload('/api/events', Buffer.alloc(6 * 1024 * 1024, 1), 'huge.xlsx');
 check('6 MB file -> 413 (too large)', big.status === 413);
 const csv = await upload('/api/events', Buffer.from('guest_id,name\nG1,A'), 'roster.csv');
-check('.csv -> clear "not an .xlsx" error', csv.status === 422 && /xlsx/i.test(csv.body?.errors?.[0] || ''));
+check('.csv -> clear "not an .xlsx" error', csv.status === 400 && /xlsx/i.test(csv.body?.errors?.[0] || ''));
 const otherField = await upload('/api/events', readFileSync(new URL('invalid_empty_guest_list.xlsx', fx)), 'x.xlsx', 'roster');
-check('any form field name works', otherField.status === 422 && /empty/.test(otherField.body?.errors?.[0] || ''));
+check('any form field name works', otherField.status === 400 && /empty/.test(otherField.body?.errors?.[0] || ''));
 for (const p of ['/', '/api/upload']) {
   const alt = await upload(p, readFileSync(new URL('invalid_missing_event_sheet.xlsx', fx)), 'x.xlsx');
-  check(`upload also accepted at POST ${p}`, alt.status === 422 && /Event/.test(alt.body?.errors?.[0] || ''));
+  check(`upload also accepted at POST ${p}`, alt.status === 400 && /Event/.test(alt.body?.errors?.[0] || ''));
 }
 res = await fetch(`${BASE}/api/events/00000000-0000-4000-8000-000000000000`);
 check('unknown event id -> 404', res.status === 404);
@@ -58,7 +58,7 @@ check('dashboard for unknown id still renders (no crash)', res.status === 200);
 const t = Date.now();
 const many = await Promise.all(Array.from({ length: 10 }, () => upload('/api/events', readFileSync(new URL('invalid_guest_no_email.xlsx', fx)), 'x.xlsx')));
 const total = Date.now() - t;
-check('10 concurrent uploads all handled correctly', many.every((m) => m.status === 422), `${total} ms total, slowest ${Math.max(...many.map((m) => m.ms))} ms`);
+check('10 concurrent uploads all handled correctly', many.every((m) => m.status === 400), `${total} ms total, slowest ${Math.max(...many.map((m) => m.ms))} ms`);
 r = await fetch(BASE);
 check('app still up after the load', r.status === 200);
 
