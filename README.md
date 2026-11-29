@@ -85,3 +85,20 @@ Tables are created automatically on first use.
 
 - App: https://basil-brass-rsvp.vercel.app
 - Health check: https://basil-brass-rsvp.vercel.app/api/health
+
+## Testing
+
+Following Atlassian's [types of software testing](https://www.atlassian.com/continuous-delivery/software-testing/types-of-software-testing):
+
+| Type | What is tested | How to run |
+|---|---|---|
+| **Unit** | Roster parsing and validation, seat allocation, report format, reply reading (rules fallback), quote stripping | `npm test` (19 tests) |
+| **Integration** | App ↔ Neon (tables, locks, runs), app ↔ Gmail SMTP login, app ↔ Gemini | `GET /api/health?deep=1` returns `db: ok`, `gmail: ok`, `gemini: ok` |
+| **Functional** | Business rules give the exact expected output: `G001 \| ATTENDING \| 3`, waitlist, VIP priority, dietary counts | `node tests/e2e-live.mjs` (16 checks) |
+| **End-to-end** | Upload → invites → AI-read replies → clarifying email → reminders (max 2) → window closes by itself → escalation + Final headcount + guest notices | `node tests/e2e-live.mjs` |
+| **Acceptance** | Every constraint in the Basil & Brass brief (table above) | e2e checks + manual demo |
+| **Performance** | 1,000-guest roster parsed in under 1 s; 10 concurrent uploads handled | `npm test`, `node tests/smoke-live.mjs` |
+| **Smoke** | Site loads with no login, health is green, template downloads | `node tests/smoke-live.mjs` (24 checks) |
+| **Break-it / exceptions** | Missing sheets, empty list, missing or invalid emails, no host email, bad numbers, duplicates, non-Excel, CSV, 6 MB file, no file, JSON body, unknown IDs, hostile reply text | `npm test` + `node tests/smoke-live.mjs` |
+
+Invalid rosters for manual testing are in [`tests/fixtures`](tests/fixtures) (regenerate with `node tests/make-fixtures.mjs`).
