@@ -138,8 +138,25 @@ Guest reply:
 """
 ${text}
 """`;
+    const models = [...new Set([process.env.GEMINI_MODEL, 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-2.0-flash'].filter(Boolean) as string[])];
+    for (const model of models) {
+      try {
+        const parsed = await callGemini(ai, Type, model, prompt, ctx);
+        if (parsed) return parsed;
+      } catch (e) {
+        console.error(`Gemini model ${model} failed:`, (e as Error).message);
+      }
+    }
+  } catch (e) {
+    console.error('Gemini unavailable, using rules:', (e as Error).message);
+  }
+  return interpretWithRules(text, ctx);
+}
+
+async function callGemini(ai: any, Type: any, model: string, prompt: string, ctx: ReplyContext): Promise<Interpretation | null> {
+  {
     const call = ai.models.generateContent({
-      model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+      model,
       contents: prompt,
       config: {
         temperature: 0,
@@ -159,11 +176,7 @@ ${text}
         },
       },
     });
-    const res: any = await Promise.race([call, new Promise((_, rej) => setTimeout(() => rej(new Error('Gemini timeout')), 20000))]);
-    const parsed = sanitize(JSON.parse(res.text || '{}'), ctx);
-    if (parsed) return parsed;
-  } catch (e) {
-    console.error('Gemini failed, using rules:', (e as Error).message);
+    const res: any = await Promise.race([call, new Promise((_, rej) => setTimeout(() => rej(new Error('Gemini timeout')), 12000))]);
+    return sanitize(JSON.parse(res.text || '{}'), ctx);
   }
-  return interpretWithRules(text, ctx);
 }
