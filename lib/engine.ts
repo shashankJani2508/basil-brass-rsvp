@@ -195,7 +195,8 @@ async function processInbox(deadline: number) {
   }
   const since = new Date(Math.min(...rows.map((g) => new Date(g.r_created_at).getTime())));
   const replies = await fetchReplies(since, new Set(byEmail.keys()), async (ids) => {
-    const known: any[] = await s`SELECT message_id FROM emails WHERE direction = 'in' AND message_id = ANY(${ids})`;
+    // Already processed replies, plus our own sent messages (in case one lands in the inbox).
+    const known: any[] = await s`SELECT message_id FROM emails WHERE direction IN ('in', 'out') AND message_id = ANY(${ids})`;
     return new Set(known.map((k) => k.message_id));
   });
 
@@ -363,7 +364,7 @@ export async function simulateReply(runId: string, guestId: string, text: string
   const s = sql();
   const [run] = await s`SELECT * FROM runs WHERE id = ${runId}`;
   if (!run) throw new Error('Event not found');
-  if (!['sending', 'open'].includes(run.status)) throw new Error('RSVPs for this event are closed');
+  if (!['sending', 'open'].includes(run.status) || new Date(run.closes_at).getTime() <= Date.now()) throw new Error('RSVPs for this event are closed');
   const [guest] = await s`SELECT * FROM guests WHERE run_id = ${runId} AND guest_id = ${guestId}`;
   if (!guest) throw new Error(`Guest ${guestId} not found`);
   const [ins] = await s`INSERT INTO emails (run_id, guest_pk, direction, kind, from_addr, subject, body, message_id)

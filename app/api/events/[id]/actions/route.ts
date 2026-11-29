@@ -3,7 +3,7 @@ import { simulateReply, closeNow, tick } from '@/lib/engine';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 // Dashboard actions: check inbox now, close the RSVP window now, or type a guest reply (demo).
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {

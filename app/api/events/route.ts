@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { parseRoster } from '@/lib/parse';
 import { startRun, listRuns, tick } from '@/lib/engine';
 import { dbConfigured } from '@/lib/db';
+import { scheduleHeartbeat } from '@/lib/heartbeat';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
@@ -59,6 +60,7 @@ export async function POST(req: NextRequest) {
       });
     }
     const origin = req.nextUrl.origin;
+    await scheduleHeartbeat(origin);
     return NextResponse.json(
       {
         ok: true,
@@ -81,11 +83,12 @@ export async function POST(req: NextRequest) {
   }
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   if (!dbConfigured()) return NextResponse.json({ ok: true, events: [], note: 'Database not connected yet' });
   try {
     // Opportunistic tick: keeps reminders and closing on time whenever anyone uses the app.
     await tick(8_000).catch(() => null);
+    await scheduleHeartbeat(req.nextUrl.origin);
     const events = await listRuns(20);
     return NextResponse.json({ ok: true, events });
   } catch (e) {

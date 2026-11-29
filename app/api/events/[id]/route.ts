@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getRunView, tick } from '@/lib/engine';
 import { dbConfigured } from '@/lib/db';
+import { scheduleHeartbeat } from '@/lib/heartbeat';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -14,6 +15,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!dbConfigured()) return NextResponse.json({ ok: false, errors: ['Database not connected.'] }, { status: 503 });
   try {
     if (req.nextUrl.searchParams.get('tick') !== '0') await tick(20_000).catch(() => null);
+    await scheduleHeartbeat(req.nextUrl.origin);
     const view = await getRunView(id);
     if (!view) return NextResponse.json({ ok: false, errors: ['Event run not found.'] }, { status: 404 });
     const { run, guests, emails } = view;
