@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { parseRoster } from '@/lib/parse';
 import { startRun, listRuns, tick } from '@/lib/engine';
 import { dbConfigured } from '@/lib/db';
-import { scheduleHeartbeat } from '@/lib/heartbeat';
+import { ensureHeartbeat } from '@/lib/heartbeat';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
       });
     }
     const origin = req.nextUrl.origin;
-    await scheduleHeartbeat(origin);
+    await ensureHeartbeat(origin);
     return NextResponse.json(
       {
         ok: true,
@@ -88,7 +88,7 @@ export async function GET(req: NextRequest) {
   try {
     // Opportunistic tick: keeps reminders and closing on time whenever anyone uses the app.
     await tick(8_000).catch(() => null);
-    await scheduleHeartbeat(req.nextUrl.origin);
+    await ensureHeartbeat(req.nextUrl.origin);
     const events = await listRuns(20);
     return NextResponse.json({ ok: true, events });
   } catch (e) {

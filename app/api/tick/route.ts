@@ -1,29 +1,24 @@
-import { NextRequest, NextResponse, after } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { tick } from '@/lib/engine';
-import { scheduleHeartbeat } from '@/lib/heartbeat';
+import { ensureHeartbeat, runBeat } from '@/lib/heartbeat';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 120;
 
-// The engine heartbeat: sends queued invites, reads replies, sends reminders, closes windows and emails the host.
-// Called by the app's own self-scheduling heartbeat while events are open, and optionally by any external cron.
+// The engine: sends queued invites, reads replies, sends reminders, closes windows and emails the host.
+// Driven by the app's own heartbeat while events are open; any external cron may also call it.
 async function run(req: NextRequest) {
   const origin = req.nextUrl.origin;
-  const isHeartbeat = req.nextUrl.searchParams.get('heartbeat') === '1';
 
-  if (isHeartbeat) {
-    // Answer the caller at once; do the work (and schedule the next beat) after responding.
-    after(async () => {
-      try { await tick(40_000); } catch (e) { console.error('tick failed:', (e as Error).message); }
-      await scheduleHeartbeat(origin, true);
-    });
+  if (req.nextUrl.searchParams.get('heartbeat') === '1') {
+    runBeat(origin); // answer at once, work in the background, then call the next beat
     return NextResponse.json({ ok: true, heartbeat: 'accepted' });
   }
 
   try {
     const result = await tick(45_000);
-    await scheduleHeartbeat(origin);
+    await ensureHeartbeat(origin);
     return NextResponse.json(result);
   } catch (e) {
     return NextResponse.json({ ok: false, error: (e as Error).message }, { status: 500 });

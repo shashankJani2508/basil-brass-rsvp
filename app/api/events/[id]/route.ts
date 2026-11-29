@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getRunView, tick } from '@/lib/engine';
 import { dbConfigured } from '@/lib/db';
-import { scheduleHeartbeat } from '@/lib/heartbeat';
+import { ensureHeartbeat } from '@/lib/heartbeat';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -15,7 +15,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!dbConfigured()) return NextResponse.json({ ok: false, errors: ['Database not connected.'] }, { status: 503 });
   try {
     if (req.nextUrl.searchParams.get('tick') !== '0') await tick(20_000).catch(() => null);
-    await scheduleHeartbeat(req.nextUrl.origin);
+    await ensureHeartbeat(req.nextUrl.origin);
     const view = await getRunView(id);
     if (!view) return NextResponse.json({ ok: false, errors: ['Event run not found.'] }, { status: 404 });
     const { run, guests, emails } = view;

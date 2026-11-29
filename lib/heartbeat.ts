@@ -1,10 +1,15 @@
 // Self-scheduling heartbeat: while any event is still collecting RSVPs (or has emails left to send),
-// the app calls its own /api/tick about once a minute. It stops by itself when nothing is pending,
+// the app calls its own /api/tick?heartbeat=1 about once a minute. It stops by itself when nothing is pending,
 // so reminders and the final headcount go out on time without an external cron service.
+//
+// Each beat runs inside ONE background task (no nested background tasks):
+//   respond at once -> tick -> wait until ~55 s after the beat started -> call the next beat.
 import { after } from 'next/server';
 import { sql, ensureSchema, dbConfigured } from './db';
+import { tick } from './engine';
 
-const GAP_MS = 55_000;
+const BEAT_MS = 55_000;
+const CLAIM_SECONDS = 150; // a chain that hasn't renewed for this long is considered dead and can be restarted
 
 export async function hasPendingWork(): Promise<boolean> {
   if (!dbConfigured()) return false;
@@ -17,41 +22,52 @@ export async function hasPendingWork(): Promise<boolean> {
   return !!r?.pending;
 }
 
-/** Claims the heartbeat slot. `renew` is used by the running chain itself to extend its claim. */
 async function claim(renew: boolean): Promise<boolean> {
   const s = sql();
-  if (renew) {
-    await s`INSERT INTO locks (name, until) VALUES ('heartbeat', now() + interval '150 seconds')
-      ON CONFLICT (name) DO UPDATE SET until = EXCLUDED.until`;
-    return true;
-  }
-  const rows = await s`INSERT INTO locks (name, until) VALUES ('heartbeat', now() + interval '150 seconds')
-    ON CONFLICT (name) DO UPDATE SET until = EXCLUDED.until WHERE locks.until < now() RETURNING name`;
+  const rows = renew
+    ? await s`INSERT INTO locks (name, until) VALUES ('heartbeat', now() + make_interval(secs => ${CLAIM_SECONDS}))
+        ON CONFLICT (name) DO UPDATE SET until = EXCLUDED.until RETURNING name`
+    : await s`INSERT INTO locks (name, until) VALUES ('heartbeat', now() + make_interval(secs => ${CLAIM_SECONDS}))
+        ON CONFLICT (name) DO UPDATE SET until = EXCLUDED.until WHERE locks.until < now() RETURNING name`;
   return rows.length > 0;
 }
 
-/**
- * Schedules the next heartbeat (after the current response is sent).
- * Without `renew`, it only starts a chain if none is already alive.
- */
-export async function scheduleHeartbeat(origin: string, renew = false) {
+async function callNextBeat(origin: string) {
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 20_000);
+    const r = await fetch(`${origin}/api/tick?heartbeat=1`, { cache: 'no-store', signal: ctrl.signal });
+    clearTimeout(t);
+    if (!r.ok) console.error('next heartbeat returned HTTP', r.status);
+  } catch (e) {
+    console.error('next heartbeat call failed:', (e as Error).message);
+  }
+}
+
+/** Called from ordinary requests (upload, status, events list, cron): starts a chain if none is alive. */
+export async function ensureHeartbeat(origin: string) {
   try {
     if (!(await hasPendingWork())) return;
-    if (!(await claim(renew))) return;
-    const startedAt = Date.now();
-    after(async () => {
-      const waitMs = Math.max(5_000, GAP_MS - (Date.now() - startedAt));
-      await new Promise((r) => setTimeout(r, waitMs));
-      try {
-        const ctrl = new AbortController();
-        const t = setTimeout(() => ctrl.abort(), 15_000);
-        await fetch(`${origin}/api/tick?heartbeat=1`, { cache: 'no-store', signal: ctrl.signal });
-        clearTimeout(t);
-      } catch (e) {
-        console.error('heartbeat call failed:', (e as Error).message);
-      }
-    });
+    if (!(await claim(false))) return; // a chain is already alive
+    after(() => callNextBeat(origin));
   } catch (e) {
-    console.error('scheduleHeartbeat failed:', (e as Error).message);
+    console.error('ensureHeartbeat failed:', (e as Error).message);
   }
+}
+
+/** Body of one heartbeat. Runs in the background after the heartbeat request has been answered. */
+export function runBeat(origin: string) {
+  const started = Date.now();
+  after(async () => {
+    try { await tick(40_000); } catch (e) { console.error('tick failed:', (e as Error).message); }
+    try {
+      if (!(await hasPendingWork())) return; // nothing left: let the chain end
+      await claim(true);
+      const waitMs = Math.max(2_000, BEAT_MS - (Date.now() - started));
+      await new Promise((r) => setTimeout(r, waitMs));
+      await callNextBeat(origin);
+    } catch (e) {
+      console.error('heartbeat scheduling failed:', (e as Error).message);
+    }
+  });
 }
