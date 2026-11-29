@@ -44,7 +44,7 @@ await reply('G005', 'maybe, let me check');
 await reply('G006', 'Please stop emailing me.');
 await reply('G007', "Sorry, I can't make it.");
 await reply('G005', 'still not sure, depends on work');
-await reply('G007', 'Actually just checking, no change.'); // declined guest: must get no email
+await reply('G007', 'Actually I can come after all!'); // declined guest: stays declined, gets no email
 
 const closes = new Date(up.closes_at).getTime();
 // No manual ticks: the app's own heartbeat must send reminders and close the window.

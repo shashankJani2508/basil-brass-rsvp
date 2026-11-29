@@ -108,14 +108,17 @@ async function sendInvites(run: Run, deadline: number): Promise<number> {
   let sent = 0;
   for (const g of queued) {
     if (Date.now() > deadline) break;
+    // Claim the guest first, so two overlapping runs (upload + scheduler) can never both send this invite.
+    const claimed: any[] = await s`UPDATE guests SET state = 'awaiting', invited_at = now(), last_sent_at = now()
+      WHERE id = ${g.id} AND state = 'queued' RETURNING id`;
+    if (!claimed.length) continue;
     try {
       const mid = await deliver(run, g, 'invite', g.email, T.invite(ctxOf(run, g)));
-      await s`UPDATE guests SET state = 'awaiting', invited_at = now(), last_sent_at = now(), first_message_id = ${mid} WHERE id = ${g.id} AND state = 'queued'`;
+      await s`UPDATE guests SET first_message_id = ${mid}, last_sent_at = now() WHERE id = ${g.id}`;
       sent++;
     } catch (e) {
+      // Stays "awaiting", so reminders retry; an undeliverable address simply ends as NO_REPLY.
       await logError(run.id, g.id, 'invite', e);
-      // Mark as awaiting anyway so reminders retry; an undeliverable address simply ends as NO_REPLY.
-      await s`UPDATE guests SET state = 'awaiting', invited_at = now(), last_sent_at = now() WHERE id = ${g.id} AND state = 'queued'`;
     }
   }
   const [{ n }] = await s`SELECT count(*)::int AS n FROM guests WHERE run_id = ${run.id} AND state = 'queued'`;
