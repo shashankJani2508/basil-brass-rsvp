@@ -15,7 +15,16 @@ export async function GET(req: Request) {
   let gmail: any = gmailConfigured() ? 'configured' : 'missing GMAIL_USER / GMAIL_APP_PASSWORD';
   if (deep && gmailConfigured()) {
     const v = await verifyGmail();
-    gmail = v.ok ? 'ok' : 'error: ' + v.error;
+    const u = (process.env.GMAIL_USER || '').trim();
+    const p = (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
+    // Shape only, never the values: helps spot a password typed into GMAIL_USER, or a normal password instead of an app password.
+    const shape = {
+      user_looks_like_email: /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(u),
+      user_domain: u.includes('@') ? u.split('@')[1].toLowerCase() : null,
+      password_length: p.length,
+      password_letters_only: /^[a-z]+$/i.test(p),
+    };
+    gmail = v.ok ? 'ok' : { error: String(v.error || '').split('\n')[0], ...shape };
   }
   let gemini: any = process.env.GEMINI_API_KEY ? 'configured' : 'missing GEMINI_API_KEY (rule-based fallback in use)';
   if (deep && process.env.GEMINI_API_KEY) {
