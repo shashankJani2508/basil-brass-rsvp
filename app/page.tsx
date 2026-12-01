@@ -105,7 +105,6 @@ export default function Home() {
                   <tr><td>host_email</td><td>host@example.com</td></tr>
                   <tr><td>reminder_gap_minutes</td><td>15</td></tr>
                   <tr><td>rsvp_window_minutes</td><td>45</td></tr>
-                  <tr><td>caterer_email <span className="muted small">(optional)</span></td><td>kitchen@caterer.com</td></tr>
                 </tbody>
               </table>
             </div>

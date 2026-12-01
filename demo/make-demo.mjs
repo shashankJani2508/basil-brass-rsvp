@@ -13,8 +13,8 @@ g.addRow(['guest_id', 'name', 'email', 'vip']);
 ].forEach((r) => g.addRow(r));
 
 const e = wb.addWorksheet('Event');
-e.addRow(['event_id', 'event_name', 'venue_capacity', 'host_email', 'reminder_gap_minutes', 'rsvp_window_minutes', 'caterer_email']);
-e.addRow(['EV-DEMO', 'Basil & Brass Demo Dinner', 4, 'host@example.com', 1, 5, '']);
+e.addRow(['event_id', 'event_name', 'venue_capacity', 'host_email', 'reminder_gap_minutes', 'rsvp_window_minutes']);
+e.addRow(['EV-DEMO', 'Basil & Brass Demo Dinner', 4, 'host@example.com', 1, 5]);
 
 const d = wb.addWorksheet('Demo replies');
 d.addRow(['step', 'guest', 'type this reply (dashboard or real email)', 'what the app does']);

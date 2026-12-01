@@ -85,9 +85,9 @@ export async function startRun(parsed: ParseResult, fileName: string, deadline: 
   }
 
   const s = sql();
-  const [run] = await s`INSERT INTO runs (event_id, event_name, venue_capacity, host_email, reminder_gap_minutes, rsvp_window_minutes, status, warnings, file_name, first_email_at, closes_at, caterer_email)
+  const [run] = await s`INSERT INTO runs (event_id, event_name, venue_capacity, host_email, reminder_gap_minutes, rsvp_window_minutes, status, warnings, file_name, first_email_at, closes_at)
     VALUES (${ev.event_id}, ${ev.event_name || ev.event_id}, ${ev.venue_capacity}, ${ev.host_email}, ${ev.reminder_gap_minutes}, ${ev.rsvp_window_minutes},
-    'sending', ${JSON.stringify(parsed.warnings)}::jsonb, ${fileName}, now(), now() + make_interval(secs => ${Math.round(ev.rsvp_window_minutes! * 60)}), ${ev.caterer_email || null})
+    'sending', ${JSON.stringify(parsed.warnings)}::jsonb, ${fileName}, now(), now() + make_interval(secs => ${Math.round(ev.rsvp_window_minutes! * 60)}))
     RETURNING *`;
   const g = parsed.guests;
   await s`INSERT INTO guests (run_id, row_no, guest_id, name, email, vip)
@@ -326,11 +326,6 @@ export async function finalizeRun(run: Run): Promise<void> {
   }
   if (!sentKinds.some((k) => k.kind === 'final_headcount')) {
     await deliver(run, null, 'final_headcount', run.host_email, T.finalHeadcount(ctxOf(run), report));
-  }
-  // Optional copy for the caterer: only when the roster gave a caterer_email. The caterer only receives the number.
-  if (run.caterer_email && run.caterer_email.toLowerCase() !== String(run.host_email).toLowerCase()) {
-    const done: any[] = await s`SELECT 1 FROM emails WHERE run_id = ${run.id} AND direction = 'out' AND kind = 'final_headcount_caterer' LIMIT 1`;
-    if (!done.length) await deliver(run, null, 'final_headcount_caterer', run.caterer_email, T.finalHeadcount(ctxOf(run), report));
   }
   await s`UPDATE runs SET status = 'closed', host_notified = true WHERE id = ${run.id}`;
 }

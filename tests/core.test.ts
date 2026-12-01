@@ -202,11 +202,9 @@ test('break: "no dietary requirements" is not counted as a requirement', () => {
   assert.equal(r.dietary.length, 0);
 });
 
-test('optional caterer_email: used when present, ignored when absent', async () => {
+test('caterer is never contacted: an extra caterer column is ignored', async () => {
   const withCat = await parseRoster(await book([['guest_id', 'name', 'email', 'vip'], ['G1', 'A', 'a@x.com', 'No']],
-    [[...EVENT_HEAD, 'caterer_email'], [...EVENT_ROW, 'Kitchen@Caterer.com']]), 'x.xlsx');
+    [[...EVENT_HEAD, 'caterer_email'], [...EVENT_ROW, 'kitchen@caterer.com']]), 'x.xlsx');
   assert.equal(withCat.ok, true);
-  assert.equal(withCat.event.caterer_email, 'kitchen@caterer.com');
-  const official = await parseRoster(readFileSync('public/BasilBrass_Input_Template.xlsx'), 't.xlsx');
-  assert.equal(official.event.caterer_email, undefined);
+  assert.equal(JSON.stringify(withCat).includes('caterer'), false);
 });

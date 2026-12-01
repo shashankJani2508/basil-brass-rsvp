@@ -17,7 +17,6 @@ export type EventInfo = {
   host_email: string;
   reminder_gap_minutes: number;
   rsvp_window_minutes: number;
-  caterer_email?: string;
 };
 
 export type ParseResult = {
@@ -46,7 +45,6 @@ const EVENT_ALIASES: Record<string, string> = {
   host_email: 'host_email', host: 'host_email', host_email_id: 'host_email', email_of_host: 'host_email',
   reminder_gap_minutes: 'reminder_gap_minutes', reminder_gap: 'reminder_gap_minutes', reminder_minutes: 'reminder_gap_minutes',
   rsvp_window_minutes: 'rsvp_window_minutes', rsvp_window: 'rsvp_window_minutes', window_minutes: 'rsvp_window_minutes',
-  caterer_email: 'caterer_email', caterer: 'caterer_email', catering_email: 'caterer_email', caterer_email_id: 'caterer_email',
 };
 
 const normHeader = (h: string) =>
@@ -173,11 +171,7 @@ export async function parseRoster(buf: Buffer | ArrayBuffer | Uint8Array, fileNa
       if (gap && win && gap >= win) warnings.push('The reminder gap is not shorter than the RSVP window, so no reminders will go out before the window closes.');
       if (win && win > 120) warnings.push('The RSVP window is longer than two hours; the final headcount will arrive when the window closes.');
 
-      // Optional: caterer gets a copy of the Final headcount (only when this column is filled in).
-      const catRaw = get('caterer_email').replace(/^mailto:/i, '');
-      if (catRaw && !isEmail(catRaw)) warnings.push(`caterer_email "${catRaw}" is not a valid email, so the caterer will not get a copy.`);
       result.event = {
-        caterer_email: catRaw && isEmail(catRaw) ? catRaw.toLowerCase() : undefined,
         event_id, event_name,
         venue_capacity: cap ?? undefined,
         host_email: hostRaw,

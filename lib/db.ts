@@ -63,7 +63,6 @@ export function ensureSchema(): Promise<void> {
         final_notice_sent boolean NOT NULL DEFAULT false,
         first_message_id text
       )`;
-      await s`ALTER TABLE runs ADD COLUMN IF NOT EXISTS caterer_email text`;
       await s`CREATE INDEX IF NOT EXISTS guests_run_idx ON guests(run_id)`;
       await s`CREATE INDEX IF NOT EXISTS guests_email_idx ON guests(lower(email))`;
       await s`CREATE TABLE IF NOT EXISTS emails (

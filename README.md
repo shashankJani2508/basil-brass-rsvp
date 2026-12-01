@@ -23,7 +23,7 @@ One `.xlsx` file per event ([template](public/BasilBrass_Input_Template.xlsx)):
 
 - **Guests** sheet: `guest_id`, `name`, `email`, `vip` (Yes/No)
 - **Event** sheet (one row): `event_id`, `event_name`, `venue_capacity`, `host_email`, `reminder_gap_minutes`, `rsvp_window_minutes`
-- Optional `caterer_email` column on the Event sheet: if filled, the caterer receives a copy of the Final headcount (number and dietary counts only). With the official template (no such column), nothing is ever sent to a caterer, exactly as the brief requires.
+- The host passes the Final headcount to the caterer themselves. The system only ever emails guests and `host_email`.
 
 Upload it on the home page, or through the API:
 
