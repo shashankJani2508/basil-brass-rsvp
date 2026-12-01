@@ -160,7 +160,7 @@ export async function handleReply(run: Run, guest: GuestRow, rawText: string): P
       const [u] = await s`UPDATE guests SET state = 'attending', party_size = ${party}, dietary = ${JSON.stringify(r.dietary)}::jsonb,
           reply_order = COALESCE(reply_order, nextval('reply_order_seq')), last_reply = ${snippet}, last_reply_at = now(), last_summary = ${r.summary}
         WHERE id = ${guest.id} RETURNING *`;
-      if (mayEmail && process.env.SEND_ACKS === "1") { // optional: saves Gmail daily quota
+      if (mayEmail && process.env.SEND_ACKS !== "0") { // reply to every guest who answers (set SEND_ACKS=0 to turn off)
         try { await deliver(run, u, 'ack', u.email, T.acknowledge(ctxOf(run, u), party, dietText(r.dietary)), u.first_message_id); }
         catch (e) { await logError(run.id, u.id, 'ack', e); }
       }
@@ -197,7 +197,11 @@ async function processInbox(deadline: number) {
     byEmail.set(k, [...(byEmail.get(k) || []), g]);
   }
   const since = new Date(Math.min(...rows.map((g) => new Date(g.r_created_at).getTime())));
-  const replies = await fetchReplies(since, new Set(byEmail.keys()), async (ids) => {
+  const tags = [...new Set(rows.map((g) => `[${String(g.r_event_id).toLowerCase()}]`))];
+  // Accept mail from any guest address, or any mail whose subject carries an open event's ID (e.g. a reply
+  // sent from a slightly different address); the latter is matched to a guest by ID or name below.
+  const accept = (from: string, subject: string) => byEmail.has(from) || tags.some((t) => subject.toLowerCase().includes(t));
+  const replies = await fetchReplies(since, accept, async (ids) => {
     // Already processed replies, plus our own sent messages (in case one lands in the inbox).
     const known: any[] = await s`SELECT message_id FROM emails WHERE direction IN ('in', 'out') AND message_id = ANY(${ids})`;
     return new Set(known.map((k) => k.message_id));
@@ -206,8 +210,23 @@ async function processInbox(deadline: number) {
   let handled = 0;
   for (const m of replies) {
     if (Date.now() > deadline) break;
-    const cands = byEmail.get(m.from) || [];
-    if (!cands.length) continue;
+    let cands = byEmail.get(m.from) || [];
+    if (!cands.length) {
+      // Fallback: sender isn't on the list, but the subject names an open event. Find the guest by ID or full name.
+      const subj = m.subject.toLowerCase();
+      const text = `${m.subject}\n${m.text}`.toLowerCase();
+      const pool = rows.filter((g) => subj.includes(`[${String(g.r_event_id).toLowerCase()}]`));
+      const byId = pool.filter((g) => new RegExp(`\\b${String(g.guest_id).toLowerCase().replace(/[^a-z0-9]/g, '\\$&')}\\b`).test(text));
+      const byName = pool.filter((g) => g.name && g.name.trim().length > 3 && text.includes(g.name.trim().toLowerCase()));
+      cands = byId.length === 1 ? byId : byName.length === 1 ? byName : [];
+      if (!cands.length) {
+        // Could not tell who wrote it: record it once (visible in Activity) and move on.
+        const run = pool[0]?.run_id;
+        if (run) await s`INSERT INTO emails (run_id, direction, kind, from_addr, subject, body, message_id)
+          VALUES (${run}, 'in', 'unmatched', ${m.from}, ${m.subject}, ${m.text.slice(0, 2000)}, ${m.messageId}) ON CONFLICT DO NOTHING`;
+        continue;
+      }
+    }
     let guest = cands[0];
     if (cands.length > 1) {
       const refs = [m.inReplyTo, ...m.references].filter(Boolean) as string[];
@@ -218,7 +237,7 @@ async function processInbox(deadline: number) {
         [...cands].sort((a, b) => new Date(b.r_created_at).getTime() - new Date(a.r_created_at).getTime())[0];
     }
     // Ignore mail that arrived before this guest was invited (e.g. an old thread).
-    if (guest.invited_at && m.date.getTime() < new Date(guest.invited_at).getTime() - 60_000) continue;
+    if (guest.invited_at && m.date.getTime() < new Date(guest.invited_at).getTime() - 5 * 60_000) continue; // allow small clock differences
     // Replies sent after the RSVP window closed don't count.
     if (m.date.getTime() > new Date(guest.r_closes_at).getTime() + 30_000) continue;
     const ins: any[] = await s`INSERT INTO emails (run_id, guest_pk, direction, kind, from_addr, subject, body, message_id)

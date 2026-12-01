@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { dbConfigured, ensureSchema, sql } from '@/lib/db';
-import { gmailConfigured, verifyGmail } from '@/lib/gmail';
+import { gmailConfigured, verifyGmail, verifyInbox } from '@/lib/gmail';
 import { interpretReply } from '@/lib/interpret';
 
 export const runtime = 'nodejs';
@@ -34,10 +34,15 @@ export async function GET(req: Request) {
     };
     gmail = v.ok ? 'ok' : { error: String(v.error || '').split('\n')[0], ...shape };
   }
+  let inbox: any = deep ? 'not checked' : undefined;
+  if (deep && gmailConfigured()) {
+    const i = await verifyInbox();
+    inbox = i.ok ? 'ok: can read replies' : 'error: ' + i.error;
+  }
   let gemini: any = process.env.GEMINI_API_KEY ? 'configured' : 'missing GEMINI_API_KEY (rule-based fallback in use)';
   if (deep && process.env.GEMINI_API_KEY) {
     const r = await interpretReply('Yes! Coming with my wife, she is vegetarian.', { guestName: 'Test', eventName: 'Health check', currentState: 'awaiting', currentPlusOnes: 0, currentDietary: [], lastQuestion: 'Will you attend?' });
     gemini = r.source === 'gemini' ? 'ok: ' + r.intent + ', plus_ones=' + r.plus_ones : 'error: Gemini did not answer, rule-based fallback used';
   }
-  return NextResponse.json({ ok: db === 'ok' && gmailConfigured(), app: 'Basil & Brass RSVP', db, gmail, gemini, last_engine_run_seconds_ago, time: new Date().toISOString() });
+  return NextResponse.json({ ok: db === 'ok' && gmailConfigured(), app: 'Basil & Brass RSVP', db, gmail, inbox, gemini, last_engine_run_seconds_ago, time: new Date().toISOString() });
 }

@@ -21,7 +21,7 @@ function Countdown({ to }: { to: string }) {
 const KIND_LABEL: Record<string, string> = {
   invite: 'Invitation', reminder_1: 'Reminder 1', reminder_2: 'Reminder 2', clarify: 'Clarifying email', ack: 'RSVP acknowledged',
   confirmed: 'Seat confirmed', waitlisted: 'Waitlist notice', final_headcount: 'Final headcount → host', final_headcount_caterer: 'Final headcount copy → caterer', escalation: 'VIP escalation → host',
-  host_started: 'Start notice → host', invalid_file: 'File problem → host', reply: 'Guest reply (email)', reply_simulated: 'Guest reply (typed in dashboard)',
+  host_started: 'Start notice → host', invalid_file: 'File problem → host', reply: 'Guest reply (email)', reply_simulated: 'Guest reply (typed in dashboard)', unmatched: 'Email about this event from an unknown sender (not counted)',
 };
 
 export default function EventDashboard({ id }: { id: string }) {
