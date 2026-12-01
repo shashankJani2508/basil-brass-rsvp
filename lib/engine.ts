@@ -239,6 +239,26 @@ async function processInbox(deadline: number) {
         cands.find((c) => m.subject.includes(`[${c.r_event_id}]`)) ||
         [...cands].sort((a, b) => new Date(b.r_created_at).getTime() - new Date(a.r_created_at).getTime())[0];
     }
+    // Never count a reply that belongs to a different event: its subject names another (known) event ID,
+    // or it answers an email we sent for another event.
+    const tagInSubject = (m.subject.match(/\[([^\]\s]{1,40})\]/) || [])[1];
+    let otherEvent = false;
+    if (tagInSubject && tagInSubject.toLowerCase() !== String(guest.r_event_id).toLowerCase()) {
+      const known: any[] = await s`SELECT 1 FROM runs WHERE lower(event_id) = ${tagInSubject.toLowerCase()} LIMIT 1`;
+      otherEvent = known.length > 0;
+    }
+    if (!otherEvent) {
+      const refs = [m.inReplyTo, ...m.references].filter(Boolean) as string[];
+      if (refs.length) {
+        const src: any[] = await s`SELECT DISTINCT run_id FROM emails WHERE direction = 'out' AND message_id = ANY(${refs})`;
+        otherEvent = src.length > 0 && !src.some((r) => r.run_id === guest.run_id);
+      }
+    }
+    if (otherEvent) {
+      await s`INSERT INTO emails (run_id, direction, kind, from_addr, subject, body, message_id)
+        VALUES (${null}, 'in', 'other_event', ${m.from}, ${m.subject}, ${m.text.slice(0, 2000)}, ${m.messageId}) ON CONFLICT DO NOTHING`;
+      continue;
+    }
     // Ignore mail that arrived before this guest was invited (e.g. an old thread).
     if (guest.invited_at && m.date.getTime() < new Date(guest.invited_at).getTime() - 5 * 60_000) continue; // allow small clock differences
     // Replies sent after the RSVP window closed don't count.
