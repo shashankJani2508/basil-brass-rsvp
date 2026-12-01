@@ -136,3 +136,39 @@ export async function verifyGmail(): Promise<{ ok: boolean; error?: string }> {
     return { ok: false, error: (e as Error).message };
   }
 }
+
+/** Privacy-safe summary of recent inbox mail (sender domains and counts only), for diagnosing missed replies. */
+export async function inboxSummary(hours = 6) {
+  const { ImapFlow } = await import('imapflow');
+  const client = new ImapFlow({ host: 'imap.gmail.com', port: 993, secure: true, auth: { user: user(), pass: pass() }, logger: false });
+  const me = user().toLowerCase();
+  const summary: any = {};
+  await client.connect();
+  try {
+    for (const box of ['INBOX', '[Gmail]/Spam']) {
+      let lock: any;
+      try { lock = await client.getMailboxLock(box); } catch (e) { summary[box] = 'cannot open: ' + (e as Error).message; continue; }
+      try {
+        const since = new Date(Date.now() - hours * 3600 * 1000);
+        const uids = (await client.search({ since }, { uid: true })) || [];
+        const domains: Record<string, number> = {};
+        let eventSubjects = 0, total = 0;
+        if (uids.length) {
+          for await (const msg of client.fetch(uids, { envelope: true, uid: true }, { uid: true })) {
+            total++;
+            const from = msg.envelope?.from?.[0]?.address?.toLowerCase() || '';
+            const d = from === me ? '(this gmail)' : from.split('@')[1] || '(none)';
+            domains[d] = (domains[d] || 0) + 1;
+            if (/\[EV-/i.test(msg.envelope?.subject || '')) eventSubjects++;
+          }
+        }
+        summary[box] = { total, with_event_id_in_subject: eventSubjects, sender_domains: domains };
+      } finally {
+        lock.release();
+      }
+    }
+  } finally {
+    await client.logout().catch(() => {});
+  }
+  return summary;
+}

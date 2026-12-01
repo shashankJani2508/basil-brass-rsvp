@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { dbConfigured, ensureSchema, sql } from '@/lib/db';
-import { gmailConfigured, verifyGmail, verifyInbox } from '@/lib/gmail';
+import { gmailConfigured, verifyGmail, verifyInbox, inboxSummary } from '@/lib/gmail';
 import { interpretReply } from '@/lib/interpret';
 
 export const runtime = 'nodejs';
@@ -38,6 +38,9 @@ export async function GET(req: Request) {
   if (deep && gmailConfigured()) {
     const i = await verifyInbox();
     inbox = i.ok ? 'ok: can read replies' : 'error: ' + i.error;
+    if (i.ok && new URL(req.url).searchParams.get('inbox') === '1') {
+      try { inbox = { status: inbox, last_6_hours: await inboxSummary(6) }; } catch (e) { inbox = { status: inbox, summary_error: (e as Error).message }; }
+    }
   }
   let gemini: any = process.env.GEMINI_API_KEY ? 'configured' : 'missing GEMINI_API_KEY (rule-based fallback in use)';
   if (deep && process.env.GEMINI_API_KEY) {

@@ -353,7 +353,7 @@ export async function tick(budgetMs = 45_000) {
     out.invites = 0;
     for (const run of sending) out.invites += await sendInvites(run, deadline);
     if (gmailConfigured()) {
-      try { out.replies = await processInbox(deadline); } catch (e) { out.inboxError = (e as Error).message; }
+      try { out.replies = await processInbox(deadline); } catch (e) { out.inboxError = (e as Error).message; console.error("inbox read failed:", out.inboxError); }
     }
     out.reminders = await sendReminders(deadline);
     out.closed = await closeDueRuns(deadline + 10_000);
