@@ -2,7 +2,7 @@
 import { randomUUID } from 'crypto';
 import { sql, ensureSchema, tryLock, unlock, dbConfigured } from './db';
 import { sendMail, fetchReplies, gmailConfigured } from './gmail';
-import { interpretReply } from './interpret';
+import { interpretReply, cleanReply } from './interpret';
 import { allocate, formatFinalReport, type GuestRecord, type DietaryItem } from './headcount';
 import * as T from './templates';
 import type { ParseResult } from './parse';
@@ -210,6 +210,9 @@ async function processInbox(deadline: number) {
   let handled = 0;
   for (const m of replies) {
     if (Date.now() > deadline) break;
+    // Mail from the app's own address counts only if it is a genuine reply, not a copy of one of our own emails
+    // (ours always carry the signature outside any quoted part).
+    if (m.from === (process.env.GMAIL_USER || '').trim().toLowerCase() && cleanReply(m.text).includes('Basil & Brass Events, Pune')) continue;
     let cands = byEmail.get(m.from) || [];
     if (!cands.length) {
       // Fallback: sender isn't on the list, but the subject names an open event. Find the guest by ID or full name.

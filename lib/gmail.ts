@@ -79,7 +79,7 @@ export async function fetchReplies(
           const from = msg.envelope?.from?.[0]?.address?.toLowerCase() || '';
           const subject = msg.envelope?.subject || '';
           const mid = msg.envelope?.messageId || `${box}-uid-${msg.uid}`;
-          if (!from || from === me || /^(mailer-daemon|postmaster)@/.test(from)) continue; // own mail and bounces
+          if (!from || /^(mailer-daemon|postmaster)@/.test(from)) continue; // bounces (own sent mail is filtered by Message-ID)
           if (accept(from, subject)) candidates.push({ uid: msg.uid, messageId: mid });
         }
         if (!candidates.length) continue;
